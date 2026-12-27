@@ -20,6 +20,7 @@ jobs:
 
   package:
     needs: build
+    if: ${{ !cancelled() }}      # one platform without a free runner does not hold up the others
     strategy:
       fail-fast: false
       matrix:
@@ -56,7 +57,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-22.04, ubuntu-24.04-arm, macos-latest]
+        runner: [ubuntu-22.04, ubuntu-24.04-arm, macos-14, macos-15, macos-latest]
     name: tests (${{ matrix.runner }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
@@ -87,3 +88,17 @@ jobs:
           done
           echo "== pages"; node tests/test_launcher_web.mjs || s=1
           exit $s
+      - name: Build the package on this macOS
+        if: runner.os == 'macOS' && !cancelled()
+        run: |
+          sw_vers
+          echo "recompia-editor $SOURCE" > launcher/editor/PIN
+          python launcher/editor/build.py out
+          cat out/editor.json
+          mkdir unpacked && tar xzf out/editor.tar.gz -C unpacked
+          test -f unpacked/editor/web/editor.js
+          if find unpacked | grep -i pyside; then exit 1; fi
+          unpacked/editor/editor --check
+          file unpacked/editor/editor
+          codesign -dv unpacked/editor/editor
+          ls -la out
