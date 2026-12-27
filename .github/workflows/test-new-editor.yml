@@ -1,0 +1,89 @@
+# Only for this test branch: builds the save editor with its own pages (cycalo/Pokopia-Editor, branch recompia-editor) on every platform.
+name: Test the new editor
+
+on:
+  push:
+    branches: [test-new-editor]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SOURCE: d8fbe69fe0f1e1cc22fbdc0634971b85bf82d823
+
+jobs:
+  build:
+    uses: ./.github/workflows/editor.yml
+    with:
+      pin: recompia-editor d8fbe69fe0f1e1cc22fbdc0634971b85bf82d823
+
+  package:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: linux-x86_64, runner: ubuntu-22.04 }
+          - { platform: linux-aarch64, runner: ubuntu-24.04-arm }
+          - { platform: macos-aarch64, runner: macos-latest }
+          - { platform: windows-x64, runner: windows-2025 }
+    name: package (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: editor-${{ matrix.platform }}
+      - name: The package starts, brings its pages and has no Qt
+        run: |
+          cat editor.json; echo; grep '"ui": 1' editor.json
+          tar xzf editor.tar.gz
+          ls -la editor editor/lib | head -60
+          test -f editor/web/editor.js
+          if find editor | grep -i pyside; then exit 1; fi
+          ./editor/editor --check
+          if [ "$RUNNER_OS" = macOS ]; then file editor/editor; codesign -dv editor/editor; fi
+          if [ "$RUNNER_OS" = Linux ]; then
+            file editor/editor
+            find editor -type f \( -name '*.so*' -o -name editor \) -exec sh -c 'ldd "$1" 2>/dev/null | grep "not found" && echo "in $1"' _ {} \; || true
+          fi
+
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-22.04, ubuntu-24.04-arm, macos-latest]
+    name: tests (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: cycalo/Pokopia-Editor
+          ref: ${{ env.SOURCE }}
+          path: editor
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libegl1 libgl1 libxkbcommon0 libfontconfig1 libfreetype6 libdbus-1-3 libglib2.0-0
+      - run: python -m pip install -q -r launcher/editor/requirements.txt
+      - name: The new editor's own tests
+        working-directory: editor
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          s=0
+          for t in test_launcher_editor test_launcher_map test_launcher_pages test_items_and_areas; do
+            echo "== $t"; python -m unittest tests.$t || s=1
+          done
+          echo "== pages"; node tests/test_launcher_web.mjs || s=1
+          exit $s
