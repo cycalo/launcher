@@ -10,13 +10,13 @@ permissions:
   contents: read
 
 env:
-  SOURCE: d8fbe69fe0f1e1cc22fbdc0634971b85bf82d823
+  SOURCE: 616c8f12249fb4e3ea9b284104dadabb7ad30e0f
 
 jobs:
   build:
     uses: ./.github/workflows/editor.yml
     with:
-      pin: recompia-editor d8fbe69fe0f1e1cc22fbdc0634971b85bf82d823
+      pin: recompia-editor 616c8f12249fb4e3ea9b284104dadabb7ad30e0f
 
   package:
     needs: build
@@ -57,7 +57,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-22.04, ubuntu-24.04-arm, macos-14, macos-15, macos-latest]
+        runner: [ubuntu-22.04, ubuntu-24.04-arm, macos-latest]
     name: tests (${{ matrix.runner }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
